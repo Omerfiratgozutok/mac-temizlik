@@ -1,0 +1,91 @@
+# Mac Temizlik
+
+macOS için açık kaynak, **sormadan hiçbir şey silmeyen** disk temizleme uygulaması.
+Diski tarar, nelerin ne kadar yer kapladığını gösterir; neyin silineceğine siz karar verirsiniz.
+
+*An open-source macOS disk cleaner that never deletes anything without asking. UI is in Turkish.*
+
+## Nasıl çalışır
+
+1. **Tara**: Ev klasörünüz genel kurallarla taranır. Hiçbir şey silinmez.
+2. **Seç**: Bulunanlar gruplar halinde boyutlarıyla listelenir.
+   - **Güvenli**: Kendiliğinden yeniden oluşur, veri kaybı olmaz. Varsayılan olarak seçilidir.
+   - **Dikkat**: Yeniden indirme gerekebilir ya da veri içerebilir. Siz seçmezseniz silinmez.
+3. **Onayla**: Seçilenlerin tamamı tek tek gösterilir, onayınızla temizlenir.
+4. **Sonuç**: Diskte gerçekte ne kadar yer açıldığı ve temizlenemeyenler gösterilir.
+
+Bir öğeye sağ tıklayıp **Koru** derseniz bir daha seçilemez. Bu tercihler yalnızca sizin Mac'inizde saklanır.
+
+## Neleri bulur
+
+| Grup | Örnekler | Risk |
+|---|---|---|
+| Uygulama önbellekleri | `~/Library/Caches` altındaki her uygulama (macOS'un kendi önbellekleri hariç) | Güvenli |
+| Uygulama içi önbellekler | Electron/Chromium uygulamalarının `Cache`, `Code Cache`, `GPUCache` klasörleri | Güvenli |
+| Paket yöneticileri | npm, uv, pip, Yarn, Homebrew, CocoaPods, Go, Gradle | Güvenli |
+| | pnpm deposu, Playwright tarayıcıları, Hugging Face modelleri | Dikkat |
+| Geliştirici araçları | Xcode DerivedData, simülatör önbellekleri | Güvenli |
+| | Xcode arşivleri, cihaz desteği dosyaları (sürüm başına ayrı) | Dikkat |
+| Docker | Build önbelleği | Güvenli |
+| | Kullanılmayan image, durdurulmuş container, sahipsiz volume | Dikkat |
+| Günlük dosyaları | `~/Library/Logs` | Güvenli |
+| Eski kurulum dosyaları | İndirilenler'de 7 günden eski `.dmg`, `.pkg`, `.iso`, `.xip` (Çöp Kutusu'na taşınır) | Dikkat |
+| Çöp Kutusu | Boşaltma | Dikkat |
+
+## Güvenlik
+
+- Yalnızca ev klasörünüzün içinde çalışır; `Belgeler`, `Masaüstü`, `İndirilenler`, `Library` gibi ana klasörler asla silinmez ya da toptan boşaltılmaz.
+- Her yol, silinmeden hemen önce yeniden denetlenir: `..` ile ya da sembolik bağlantı üzerinden ev klasörünün dışına çıkılamaz, bağlantıların hedeflerine dokunulmaz.
+- Önbellek klasörlerinin yalnızca **içi** boşaltılır, klasörün kendisi kalır.
+- Kullanıcı dosyaları (kurulum dosyaları) kalıcı silinmez, Çöp Kutusu'na taşınır.
+- Ağ bağlantısı, telemetri ya da analiz yoktur.
+
+## Kurulum
+
+Gereken: macOS 14 veya üstü, Xcode ya da Swift 6 araç zinciri.
+
+```bash
+git clone <bu depo>
+cd mac-temizlik
+scripts/build-app.sh            # build/Mac Temizlik.app
+scripts/build-app.sh --install  # /Applications içine de kopyalar
+```
+
+Uygulama yerel olarak (ad-hoc) imzalanır. İlk açılışta macOS uyarı verirse uygulamaya sağ tıklayıp **Aç** deyin.
+
+### Terminalden deneme (hiçbir şey silmez)
+
+```bash
+swift run MacTemizlik --tara
+```
+
+```
+== Paket yöneticileri (1,91 GB)
+  !  834,7 MB   Playwright tarayıcıları
+  ✓  46,5 MB    Homebrew indirmeleri
+...
+Toplam: 11,11 GB · Güvenli (✓): 3,16 GB · Dikkat (!): 7,95 GB
+```
+
+## Tam Disk Erişimi
+
+Çöp Kutusu gibi bazı klasörleri okumak için macOS izin ister. Bunlar listede görünmüyorsa:
+**Sistem Ayarları → Gizlilik ve Güvenlik → Tam Disk Erişimi** bölümüne *Mac Temizlik*'i ekleyin. İzin vermeden de uygulamanın geri kalanı çalışır.
+
+## Geliştirme
+
+```bash
+swift test      # çekirdek kütüphane testleri (geçici sahte ev klasöründe çalışır)
+```
+
+| Klasör | İçerik |
+|---|---|
+| `Sources/TemizlikCore` | Tarama kuralları (`DiskScanner`), güvenlik denetimi (`SafetyGuard`), silme (`Cleaner`) |
+| `Sources/MacTemizlik` | SwiftUI arayüzü |
+| `Tests/TemizlikCoreTests` | Güvenlik, tarama ve temizlik testleri |
+
+Yeni bir kural eklemek için `DiskScanner.swift` içindeki listelere bir satır eklemeniz yeterli.
+
+## Lisans
+
+MIT
