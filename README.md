@@ -57,6 +57,30 @@ Bir öğeye sağ tıklayıp **Koru** derseniz bir daha seçilemez. Bu tercihler 
 | Eski kurulum dosyaları | İndirilenler'de 7 günden eski `.dmg`, `.pkg`, `.iso`, `.xip` (Çöp Kutusu'na taşınır) | Dikkat |
 | Çöp Kutusu | Boşaltma | Dikkat |
 
+## Performans sekmesi
+
+Mac'in neden yavaş olabileceğini **ölçer ve önerir**; kendiliğinden hiçbir şeyi değiştirmez.
+
+- **Ölçümler** (sekme açıkken 3 sn'de bir): bellek (kullanılan, bellek baskısı, swap), işlemci,
+  ısı durumu, disk, batarya sağlığı (azami kapasite, şarj döngüsü), açık kalma süresi.
+- **En çok kaynak kullananlar**: süreçler uygulama bazında toplanır (yardımcı süreçler dahil),
+  bellek ya da işlemciye göre sıralanır. Sistem dışı uygulamalar onayınızla, ⌘Q gibi normal yoldan
+  kapatılabilir; zorla kapatma yoktur.
+- **Arka plan ve açılış öğeleri**: LaunchAgent/LaunchDaemon kayıtları; programı silinmiş
+  (sahipsiz) ve devre dışı olanlar işaretlenir.
+- **Öneriler**, yalnızca gerçekten fark yaratanlar: bellek baskısı ve swap, arka planda bellek
+  tutan sanallaştırma/container uygulamaları, takılmış (işlemciyi sömüren) uygulama, ısınma
+  nedeniyle yavaşlatma, dolu disk, Düşük Güç Modu, uzun süredir yeniden başlatılmama, yıpranmış
+  batarya, bekleyen macOS güncellemesi, sahipsiz açılış öğeleri.
+
+"RAM boşalt" türü işlemler bilerek yoktur: macOS belleği kendisi yönetir, boş duran bellek israftır.
+
+Aynı ölçümler terminalden (hiçbir şeyi değiştirmez):
+
+```bash
+swift run MacTemizlik --performans
+```
+
 ## Güvenlik
 
 - Yalnızca ev klasörünüzün içinde çalışır; `Belgeler`, `Masaüstü`, `İndirilenler`, `Library` gibi ana klasörler asla silinmez ya da toptan boşaltılmaz.

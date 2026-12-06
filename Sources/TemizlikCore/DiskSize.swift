@@ -33,6 +33,11 @@ public enum DiskSize {
     public static func format(_ bytes: Int64) -> String {
         ByteCountFormatter.string(fromByteCount: bytes, countStyle: .file)
     }
+
+    /// Bellek için 1024 tabanlı gösterim (16 GB RAM "17,18 GB" görünmesin).
+    public static func formatMemory(_ bytes: Int64) -> String {
+        ByteCountFormatter.string(fromByteCount: bytes, countStyle: .memory)
+    }
 }
 
 /// Başlangıç diskinin doluluk durumu.
