@@ -94,8 +94,17 @@ Toplam: 11,11 GB · Güvenli (✓): 3,16 GB · Dikkat (!): 7,95 GB
 
 ## Tam Disk Erişimi
 
-Çöp Kutusu gibi bazı klasörleri okumak için macOS izin ister. Bunlar listede görünmüyorsa:
-**Sistem Ayarları → Gizlilik ve Güvenlik → Tam Disk Erişimi** bölümüne *Mac Temizlik*'i ekleyin. İzin vermeden de uygulamanın geri kalanı çalışır.
+macOS bazı klasörleri izinsiz okutmaz ya da sildirmez:
+
+- **Çöp Kutusu**: izin yoksa listede görünmez.
+- **App Store uygulamalarının veri klasörleri** (`~/Library/Containers/...`): kaldırılmış bir uygulamanın artıkları
+  "erişme izniniz olmadığı için silinemedi" hatası verebilir.
+
+Bu durumda **Sistem Ayarları → Gizlilik ve Güvenlik → Tam Disk Erişimi** bölümüne *Mac Temizlik*'i ekleyin
+ya da klasörü Finder'dan Çöp Kutusu'na sürükleyin. İzin vermeden de uygulamanın geri kalanı çalışır.
+
+Uygulama yerel olarak imzalandığı için yeniden derlendiğinde macOS onu yeni bir uygulama sayar;
+izni yeniden vermeniz gerekebilir. İşiniz bitince izni aynı yerden kapatabilirsiniz.
 
 ## Geliştirme
 
