@@ -5,12 +5,18 @@ import SwiftUI
 struct MacTemizlikApp: App {
     @NSApplicationDelegateAdaptor(AppDelegate.self) private var delegate
     @State private var model = CleanerModel()
+    @State private var performance = PerformanceModel()
 
     init() {
         // `MacTemizlik --tara`: hiçbir şey silmeden bulunanları terminale yazar.
+        // `MacTemizlik --performans`: bellek, işlemci, ısı, batarya ve öneriler.
         // `MacTemizlik --rapor`: diskin tam haritası (uygulamalar, projeler, Docker, simülatörler…).
         if CommandLine.arguments.contains("--tara") {
             DryRun.printScan()
+            exit(0)
+        }
+        if CommandLine.arguments.contains("--performans") {
+            DryRun.printPerformance()
             exit(0)
         }
         if CommandLine.arguments.contains("--rapor") {
@@ -21,8 +27,9 @@ struct MacTemizlikApp: App {
 
     var body: some Scene {
         Window("Mac Temizlik", id: "ana") {
-            ContentView()
+            RootView()
                 .environment(model)
+                .environment(performance)
                 .frame(minWidth: 760, minHeight: 540)
         }
         .defaultSize(width: 860, height: 640)
