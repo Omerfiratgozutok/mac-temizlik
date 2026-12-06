@@ -20,7 +20,10 @@ public enum Category: Int, CaseIterable, Sendable, Hashable, Comparable {
     case appDataCaches
     case packageCaches
     case developer
+    case simulators
     case docker
+    case leftovers
+    case projectDependencies
     case logs
     case downloads
     case trash
@@ -33,7 +36,10 @@ public enum Category: Int, CaseIterable, Sendable, Hashable, Comparable {
         case .appDataCaches: "Uygulama içi önbellekler"
         case .packageCaches: "Paket yöneticileri"
         case .developer: "Geliştirici araçları"
+        case .simulators: "iOS simülatörleri"
         case .docker: "Docker"
+        case .leftovers: "Kaldırılmış uygulama artıkları"
+        case .projectDependencies: "Eski projelerin bağımlılıkları"
         case .logs: "Günlük dosyaları"
         case .downloads: "Eski kurulum dosyaları"
         case .trash: "Çöp Kutusu"
@@ -47,7 +53,10 @@ public enum Category: Int, CaseIterable, Sendable, Hashable, Comparable {
         case .appDataCaches: "square.stack.3d.up"
         case .packageCaches: "shippingbox"
         case .developer: "hammer"
+        case .simulators: "iphone"
         case .docker: "cube"
+        case .leftovers: "questionmark.folder"
+        case .projectDependencies: "folder.badge.minus"
         case .logs: "doc.text"
         case .downloads: "arrow.down.circle"
         case .trash: "trash"

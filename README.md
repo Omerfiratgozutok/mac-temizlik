@@ -5,6 +5,26 @@ Diski tarar, nelerin ne kadar yer kapladığını gösterir; neyin silineceğine
 
 *An open-source macOS disk cleaner that never deletes anything without asking. UI is in Turkish.*
 
+## Aylar sonra temizlik: iki yol
+
+| Yol | Ne zaman | Nasıl |
+|---|---|---|
+| **Uygulama** | Hızlı, rutin temizlik (önbellekler, artıklar, eski bağımlılıklar) | *Mac Temizlik*'i aç → **Tara** |
+| **Claude Code ile kapsamlı temizlik** | Disk doldu, neyin ne olduğunu hatırlamıyorsun | Bu klasörde `claude` → `/temizlik` |
+
+`/temizlik` önce diskin tam haritasını çıkarır, sonra her öğeyi **tek tek, tek bir evet/hayır sorusuyla**
+sorar: ne olduğu, boyutu, son kullanımı, silinirse ne gideceği. Projeleri silmeden önce GitHub'da
+güncel olduklarını doğrular. Süreç ve öğrenilmiş dersler: [`docs/rehber.md`](docs/rehber.md).
+
+Diskin tam haritası (hiçbir şey silmez):
+
+```bash
+swift run MacTemizlik --rapor
+```
+
+Uygulamalar (son kullanım tarihiyle), ev klasörünün en büyükleri, projeler ve GitHub durumları,
+Docker, kabuk ayarlarındaki bozuk satırlar ve temizlenebilir öğelerin toplamını listeler.
+
 ## Nasıl çalışır
 
 1. **Tara**: Ev klasörünüz genel kurallarla taranır. Hiçbir şey silinmez.
@@ -26,8 +46,13 @@ Bir öğeye sağ tıklayıp **Koru** derseniz bir daha seçilemez. Bu tercihler 
 | | pnpm deposu, Playwright tarayıcıları, Hugging Face modelleri | Dikkat |
 | Geliştirici araçları | Xcode DerivedData, simülatör önbellekleri | Güvenli |
 | | Xcode arşivleri, cihaz desteği dosyaları (sürüm başına ayrı) | Dikkat |
+| iOS simülatörleri | Sürümü silinmiş, açılamayan cihazlar | Güvenli |
+| | Simülatör sürümleri (son kullanım tarihiyle) | Dikkat |
 | Docker | Build önbelleği | Güvenli |
 | | Kullanılmayan image, durdurulmuş container, sahipsiz volume | Dikkat |
+| Kaldırılmış uygulama artıkları | Uygulaması silinmiş, 30 gündür dokunulmamış veri klasörleri (kimliğe göre gruplanır) | Dikkat |
+| | Var olmayan programı başlatmaya çalışan oturum açılış öğeleri | Güvenli |
+| Eski projelerin bağımlılıkları | 60 gündür değişmemiş projelerde `node_modules`, `.venv`, `build`… (kod silinmez) | Dikkat |
 | Günlük dosyaları | `~/Library/Logs` | Güvenli |
 | Eski kurulum dosyaları | İndirilenler'de 7 günden eski `.dmg`, `.pkg`, `.iso`, `.xip` (Çöp Kutusu'na taşınır) | Dikkat |
 | Çöp Kutusu | Boşaltma | Dikkat |
@@ -80,12 +105,10 @@ swift test      # çekirdek kütüphane testleri (geçici sahte ev klasöründe 
 
 | Klasör | İçerik |
 |---|---|
-| `Sources/TemizlikCore` | Tarama kuralları (`DiskScanner`), güvenlik denetimi (`SafetyGuard`), silme (`Cleaner`) |
+| `Sources/TemizlikCore` | Tarama kuralları (`DiskScanner`, `Leftovers`, `Simulators`, `Projects`), rapor (`Report`), güvenlik denetimi (`SafetyGuard`), silme (`Cleaner`) |
 | `Sources/MacTemizlik` | SwiftUI arayüzü |
 | `Tests/TemizlikCoreTests` | Güvenlik, tarama ve temizlik testleri |
+| `.claude/commands/temizlik.md` | Claude Code `/temizlik` komutu |
+| `docs/rehber.md` | Kapsamlı temizlik süreci ve öğrenilmiş dersler |
 
 Yeni bir kural eklemek için `DiskScanner.swift` içindeki listelere bir satır eklemeniz yeterli.
-
-## Lisans
-
-MIT

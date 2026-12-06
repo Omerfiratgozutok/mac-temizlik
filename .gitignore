@@ -4,3 +4,6 @@
 build/
 *.xcodeproj/
 xcuserdata/
+
+# Kişisel temizlik kararları (yalnızca bu Mac'te)
+tercihler.local.md

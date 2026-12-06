@@ -45,14 +45,37 @@ final class FakeHome {
 
     func exists(_ url: URL) -> Bool { FileManager.default.fileExists(atPath: url.path) }
 
-    func scanner(docker: Shell? = nil, dockerPath: URL? = nil, now: Date = Date()) -> DiskScanner {
+    func scanner(docker: Shell? = nil, dockerPath: URL? = nil, now: Date = Date(), xcrun: URL? = nil) -> DiskScanner {
         DiskScanner(
             home: url,
             options: ScanOptions(minimumBytes: 1, installerAgeDays: 7, now: now),
             appName: { $0 == "com.example.player" ? "Player" : nil },
             shell: docker ?? Shell { _, _, _ in nil },
-            dockerCandidates: dockerPath.map { [$0] } ?? []
+            dockerCandidates: dockerPath.map { [$0] } ?? [],
+            appDirectories: [url.appendingPathComponent("Applications")],
+            xcrun: xcrun
         )
+    }
+
+    /// Sahte bir .app paketi kurar.
+    func installApp(_ name: String, id: String) throws {
+        let plist = url.appendingPathComponent("Applications/\(name).app/Contents/Info.plist")
+        try FileManager.default.createDirectory(at: plist.deletingLastPathComponent(), withIntermediateDirectories: true)
+        let data = try PropertyListSerialization.data(fromPropertyList: ["CFBundleIdentifier": id], format: .xml, options: 0)
+        try data.write(to: plist)
+    }
+
+    /// Bir klasördeki her şeyin tarihini geriye alır.
+    func age(_ relative: String, days: Double) throws {
+        let root = url.appendingPathComponent(relative)
+        let date = Date().addingTimeInterval(-days * 86_400)
+        var all = [root]
+        if let walker = FileManager.default.enumerator(at: root, includingPropertiesForKeys: nil) {
+            for case let u as URL in walker { all.append(u) }
+        }
+        for u in all.reversed() {
+            try? FileManager.default.setAttributes([.modificationDate: date], ofItemAtPath: u.path)
+        }
     }
 
     func cleaner(shell: Shell = Shell { _, _, _ in nil }, trash: @escaping @Sendable (URL) throws -> Void = { _ in }) -> Cleaner {
@@ -183,7 +206,8 @@ final class FakeHome {
         try home.file("Library/Caches/com.small.app/a", bytes: 100)
         try home.file("Library/Caches/com.big.app/a", bytes: 2_000_000)
         let scanner = DiskScanner(home: home.url, options: ScanOptions(minimumBytes: 1_000_000),
-                              shell: Shell { _, _, _ in nil }, dockerCandidates: [])
+                              shell: Shell { _, _, _ in nil }, dockerCandidates: [],
+                              appDirectories: [], xcrun: nil)
         let ids = scanner.scan().map(\.id)
         #expect(ids.contains { $0.hasSuffix("com.big.app") })
         #expect(!ids.contains { $0.hasSuffix("com.small.app") })
@@ -237,6 +261,7 @@ final class FakeHome {
         #expect(DiskScanner.prettify("Notes") == "Notes")
         #expect(DiskScanner.prettify("tool-git-2.53.0-4") == "tool-git-2.53.0-4")
         #expect(DiskScanner.prettify("io.vendor.app") == "Vendor App")
+        #expect(DiskScanner.prettify("com.evernote.Evernote") == "Evernote")
     }
 }
 
@@ -329,6 +354,160 @@ final class FakeHome {
                       action: .removeContents([$0]))
         }
         #expect(home.cleaner().clean(items).estimatedBytes == 200)
+    }
+}
+
+// MARK: - Yeni taramalar
+
+@Suite struct ArtikTestleri {
+    @Test func kimlikAdlariCozulur() {
+        #expect(DiskScanner.bundleID(fromItemName: "com.vendor.app") == "com.vendor.app")
+        #expect(DiskScanner.bundleID(fromItemName: "com.vendor.App.plist") == "com.vendor.app")
+        #expect(DiskScanner.bundleID(fromItemName: "UBF8T346G9.com.vendor.app") == "com.vendor.app")
+        #expect(DiskScanner.bundleID(fromItemName: "group.com.vendor.app") == "com.vendor.app")
+        #expect(DiskScanner.bundleID(fromItemName: "com.vendor.app.savedState") == "com.vendor.app")
+        #expect(DiskScanner.bundleID(fromItemName: "com.apple.Safari") == nil)
+        #expect(DiskScanner.bundleID(fromItemName: "Spotify") == nil)
+        #expect(DiskScanner.bundleID(fromItemName: "com.vendor") == nil)
+    }
+
+    @Test func kaldirilmisUygulamaninArtiklariTekOgedeToplanir() throws {
+        let home = try FakeHome()
+        try home.installApp("Kept", id: "com.vendor.kept")
+        try home.file("Library/Application Support/com.vendor.gone/db", bytes: 50_000)
+        try home.file("Library/Caches/com.vendor.gone/c", bytes: 20_000)
+        try home.file("Library/Preferences/com.vendor.gone.plist", bytes: 100)
+        try home.file("Library/Group Containers/ABCDE12345.com.vendor.gone/g", bytes: 100)
+        // Kurulu uygulamanın yardımcısı: artık sayılmaz
+        try home.file("Library/Caches/com.vendor.kept.helper/c", bytes: 20_000)
+        try home.file("Library/Application Support/com.apple.something/x", bytes: 20_000)
+        try home.age("Library", days: 90)
+
+        let items = home.scanner().scan().filter { $0.category == .leftovers }
+        #expect(items.count == 1)
+        let gone = try #require(items.first)
+        #expect(gone.id == "artık:com.vendor.gone")
+        #expect(gone.action.urls.count == 4)
+        #expect(gone.risk == .caution)
+    }
+
+    @Test func yakindaKullanilanVeriArtikSayilmaz() throws {
+        let home = try FakeHome()
+        try home.file("Library/Application Support/com.vendor.gone/db", bytes: 50_000)
+        try home.age("Library", days: 90)
+        try home.file("Library/Application Support/com.vendor.gone/yeni.log", bytes: 100) // bugün
+        #expect(home.scanner().scan().filter { $0.category == .leftovers }.isEmpty)
+    }
+
+    @Test func sahipsizBaslangicOgesiBulunur() throws {
+        let home = try FakeHome()
+        let agents = try home.dir("Library/LaunchAgents")
+        let missing = ["Label": "com.gone.updater", "ProgramArguments": ["/Applications/Gone.app/helper"]] as [String: Any]
+        let alive = ["Label": "com.ok.agent", "Program": "/bin/ls"] as [String: Any]
+        for (name, plist) in [("com.gone.updater", missing), ("com.ok.agent", alive)] {
+            let data = try PropertyListSerialization.data(fromPropertyList: plist, format: .xml, options: 0)
+            try data.write(to: agents.appendingPathComponent(name + ".plist"))
+        }
+        let items = home.scanner().scan().filter { $0.title.hasPrefix("Sahipsiz başlangıç") }
+        #expect(items.map(\.title) == ["Sahipsiz başlangıç öğesi: com.gone.updater"])
+    }
+}
+
+@Suite struct SimulatorTestleri {
+    static let runtimes = """
+    {"A1":{"identifier":"A1","version":"26.2","platformIdentifier":"com.apple.platform.iphonesimulator","sizeBytes":8000000000,"lastUsedAt":"2026-08-24T16:34:17Z","deletable":true},
+     "B2":{"identifier":"B2","version":"26.5","platformIdentifier":"com.apple.platform.iphonesimulator","sizeBytes":8500000000,"deletable":true}}
+    """
+    static let devices = """
+    {"devices":{"r1":[{"name":"iPhone","isAvailable":false,"dataPathSize":17000000},{"name":"iPad","isAvailable":false,"dataPathSize":3000000}],
+                "r2":[{"name":"iPhone 17","isAvailable":true,"dataPathSize":900000000}]}}
+    """
+
+    @Test func surumlerVeKullanilamayanCihazlarListelenir() throws {
+        let home = try FakeHome()
+        let xcrun = try home.file("bin/xcrun", bytes: 10)
+        try FileManager.default.setAttributes([.posixPermissions: 0o755], ofItemAtPath: xcrun.path)
+        let shell = Shell { _, args, _ in
+            if args.starts(with: ["simctl", "runtime", "list"]) { return ShellResult(status: 0, output: Self.runtimes) }
+            if args.starts(with: ["simctl", "list", "devices"]) { return ShellResult(status: 0, output: Self.devices) }
+            return nil
+        }
+        let items = home.scanner(docker: shell, xcrun: xcrun).scan().filter { $0.category == .simulators }
+        #expect(Set(items.map(\.title)) == ["iOS 26.2 simülatörü", "iOS 26.5 simülatörü", "Kullanılamayan simülatör cihazları (2)"])
+        let old = try #require(items.first { $0.title.contains("26.2") })
+        #expect(old.risk == .caution && old.bytes == 8_000_000_000)
+        #expect(old.action == .command(executable: xcrun, arguments: ["simctl", "runtime", "delete", "A1"]))
+        let dead = try #require(items.first { $0.title.hasPrefix("Kullanılamayan") })
+        #expect(dead.risk == .safe && dead.bytes == 20_000_000)
+    }
+
+    @Test func mdlsTarihiOkunur() {
+        #expect(DiskReport.parseMdlsDate("2026-12-06 18:19:21 +0000") != nil)
+        #expect(DiskReport.parseMdlsDate("(null)") == nil)
+    }
+
+    @Test func xcodeYoksaAtlanir() throws {
+        #expect(try FakeHome().scanner(xcrun: URL(fileURLWithPath: "/yok/xcrun")).scan().isEmpty)
+    }
+}
+
+@Suite struct ProjeTestleri {
+    static func git(_ dir: URL, _ args: String...) {
+        _ = Shell.system.run(URL(fileURLWithPath: "/usr/bin/git"), ["-C", dir.path] + args, 20)
+    }
+
+    @Test func eskiProjeninBagimliliklariOnerilirYenisininOnerilmez() throws {
+        let home = try FakeHome()
+        try home.file("eski/package.json", bytes: 100)
+        try home.file("eski/node_modules/lib/index.js", bytes: 40_000)
+        try home.file("eski/src/app.js", bytes: 500)
+        try home.age("eski", days: 200)
+        try home.file("yeni/pyproject.toml", bytes: 100)
+        try home.file("yeni/.venv/lib/x.py", bytes: 40_000)
+
+        let items = DiskScanner(home: home.url, options: ScanOptions(minimumBytes: 1), shell: .system,
+                                dockerCandidates: [], appDirectories: [], xcrun: nil)
+            .scan().filter { $0.category == .projectDependencies }
+        #expect(items.count == 1)
+        let eski = try #require(items.first)
+        #expect(eski.action.urls.map(\.lastPathComponent) == ["node_modules"])
+        #expect(eski.detail.contains("git yok"))
+    }
+
+    @Test func gitDurumuOkunur() throws {
+        let home = try FakeHome()
+        let repo = try home.dir("proje")
+        Self.git(repo, "init", "-q")
+        #expect(ProjectInventory.gitState(repo, shell: .system, git: URL(fileURLWithPath: "/usr/bin/git")) == .noRemote)
+        Self.git(repo, "remote", "add", "origin", "https://github.com/ornek/proje.git")
+        try home.file("proje/a.txt", bytes: 10)
+        let state = ProjectInventory.gitState(repo, shell: .system, git: URL(fileURLWithPath: "/usr/bin/git"))
+        #expect(state == .pending(remote: "ornek/proje", uncommitted: 1, unpushed: 0))
+    }
+
+    @Test func projelerIkiSeviyeyeKadarBulunur() throws {
+        let home = try FakeHome()
+        try home.file("tek/package.json", bytes: 10)
+        try home.file("kutu/ic/Package.swift", bytes: 10)
+        try home.file("Documents/belge/package.json", bytes: 10)
+        try home.file(".gizli/package.json", bytes: 10)
+        let names = ProjectInventory.find(home: home.url, shell: .system, git: URL(fileURLWithPath: "/usr/bin/git")).map(\.name)
+        #expect(Set(names) == ["tek", "ic"])
+    }
+
+    @Test func bozukKabukSatirlariBulunur() throws {
+        let home = try FakeHome()
+        try home.dir("var/bin")
+        let rc = """
+        export PATH="$HOME/var/bin:$PATH"
+        export PATH="$HOME/silinmis/arac/bin:$PATH"
+        # export PATH="$HOME/yorum/bin:$PATH"
+        export ARAC_HOME="\(home.url.path)/yok-klasor"
+        alias ll='ls -la'
+        """
+        try rc.write(to: home.url.appendingPathComponent(".zshrc"), atomically: true, encoding: .utf8)
+        let stale = ShellConfigCheck.staleLines(home: home.url)
+        #expect(stale.map(\.lineNumber) == [2, 4])
     }
 }
 

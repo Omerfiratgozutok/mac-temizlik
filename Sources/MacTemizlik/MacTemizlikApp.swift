@@ -8,8 +8,13 @@ struct MacTemizlikApp: App {
 
     init() {
         // `MacTemizlik --tara`: hiçbir şey silmeden bulunanları terminale yazar.
+        // `MacTemizlik --rapor`: diskin tam haritası (uygulamalar, projeler, Docker, simülatörler…).
         if CommandLine.arguments.contains("--tara") {
             DryRun.printScan()
+            exit(0)
+        }
+        if CommandLine.arguments.contains("--rapor") {
+            DryRun.printReport()
             exit(0)
         }
     }

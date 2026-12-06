@@ -5,11 +5,20 @@ public struct ScanOptions: Sendable {
     public var minimumBytes: Int64
     /// İndirilenler'de bu kadar günden eski kurulum dosyaları önerilir.
     public var installerAgeDays: Int
+    /// Kurulu uygulaması olmayan veri bu kadar gün dokunulmamışsa "artık" sayılır.
+    public var leftoverQuietDays: Int
+    /// Proje bu kadar gün değişmemişse bağımlılık klasörleri önerilir.
+    public var staleProjectDays: Int
     public var now: Date
 
-    public init(minimumBytes: Int64 = 10_000_000, installerAgeDays: Int = 7, now: Date = Date()) {
+    public init(
+        minimumBytes: Int64 = 10_000_000, installerAgeDays: Int = 7, leftoverQuietDays: Int = 30,
+        staleProjectDays: Int = 60, now: Date = Date()
+    ) {
         self.minimumBytes = minimumBytes
         self.installerAgeDays = installerAgeDays
+        self.leftoverQuietDays = leftoverQuietDays
+        self.staleProjectDays = staleProjectDays
         self.now = now
     }
 }
@@ -23,18 +32,29 @@ public struct DiskScanner: Sendable {
     public let appName: @Sendable (String) -> String?
     public let shell: Shell
     public let dockerCandidates: [URL]
+    /// Simülatörler için; yoksa o bölüm atlanır.
+    public let xcrun: URL?
+    public let git: URL
+    /// Kurulu uygulamaların kimlikleri (artık tespiti için).
+    public let installedAppIDs: Set<String>
 
     public init(
         home: URL,
         options: ScanOptions = ScanOptions(),
         appName: @escaping @Sendable (String) -> String? = { _ in nil },
         shell: Shell = .system,
-        dockerCandidates: [URL]? = nil
+        dockerCandidates: [URL]? = nil,
+        appDirectories: [URL] = InstalledApps.defaultDirectories,
+        xcrun: URL? = URL(fileURLWithPath: "/usr/bin/xcrun"),
+        git: URL = URL(fileURLWithPath: "/usr/bin/git")
     ) {
         self.home = home
         self.options = options
         self.appName = appName
         self.shell = shell
+        self.xcrun = xcrun
+        self.git = git
+        self.installedAppIDs = InstalledApps.bundleIDs(in: appDirectories)
         self.dockerCandidates = dockerCandidates ?? [
             "/usr/local/bin/docker",
             "/opt/homebrew/bin/docker",
@@ -44,8 +64,9 @@ public struct DiskScanner: Sendable {
     }
 
     public func scan() -> [CleanItem] {
-        let all = packageCaches() + appCaches() + appDataCaches() + developerItems()
-            + logItems() + oldInstallers() + trashItems() + dockerItems()
+        let all = packageCaches() + appCaches() + appDataCaches() + developerItems() + simulatorItems()
+            + dockerItems() + leftoverItems() + orphanLaunchAgentItems() + projectDependencyItems()
+            + logItems() + oldInstallers() + trashItems()
         return all.sorted {
             $0.category != $1.category ? $0.category < $1.category : $0.bytes > $1.bytes
         }
@@ -260,11 +281,11 @@ public struct DiskScanner: Sendable {
                          risk: k.risk, bytes: bytes, action: .removeContents([dir]))
     }
 
-    private func at(_ relative: String) -> URL {
+    func at(_ relative: String) -> URL {
         home.appendingPathComponent(relative, isDirectory: true)
     }
 
-    private func children(_ dir: URL) -> [URL] {
+    func children(_ dir: URL) -> [URL] {
         (try? FileManager.default.contentsOfDirectory(at: dir, includingPropertiesForKeys: nil)) ?? []
     }
 
@@ -283,7 +304,11 @@ public struct DiskScanner: Sendable {
         let prefixes: Set<String> = ["com", "org", "io", "net", "app", "co", "dev"]
         let parts = name.split(separator: ".").map(String.init)
         guard parts.count >= 2, prefixes.contains(parts[0].lowercased()) else { return name }
-        return parts.dropFirst().map { $0.prefix(1).uppercased() + $0.dropFirst() }.joined(separator: " ")
+        var words: [String] = []
+        for part in parts.dropFirst() where words.last?.lowercased() != part.lowercased() {
+            words.append(part.prefix(1).uppercased() + part.dropFirst())
+        }
+        return words.joined(separator: " ")
     }
 }
 

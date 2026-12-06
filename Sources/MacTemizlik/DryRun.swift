@@ -25,4 +25,11 @@ enum DryRun {
             print("Disk: \(DiskSize.format(disk.available)) boş / \(DiskSize.format(disk.total))")
         }
     }
+
+    /// Tam disk haritası. Hiçbir şeyi silmez.
+    static func printReport() {
+        let home = FileManager.default.homeDirectoryForCurrentUser
+        let scanner = DiskScanner(home: home, appName: AppNames.resolve)
+        print(DiskReport(home: home, scanner: scanner).render())
+    }
 }
